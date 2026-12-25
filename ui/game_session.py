@@ -28,6 +28,7 @@ SUPPORTED_RULES = (
 
 SUPPORTED_OPPONENTS = (
     'v2dp',
+    'c2ply',
     'v2greedy',
     'eval2plusv2',
     'eval2v2',
@@ -39,13 +40,14 @@ SUPPORTED_OPPONENTS = (
 
 _OPP_LABELS = {
     'v2dp': 'V2ScoreDP',
+    'c2ply': 'V2-2Ply搜索',
     'v2greedy': 'V2Greedy',
     'eval2plusv2': 'Eval2PlusV2',
     'eval2v2': 'Eval2V2',
     'r1xgb': 'R1-XGB混合',
     'r1nn': 'R1-NN混合',
     'r2nn': 'R2-反事实重排',
-    'r3e2e': 'R3-纯端到端NN',
+    'r3e2e': 'R3-RL端到端NN',
 }
 
 _REL_NAMES = ('self', 'right', 'across', 'left')
@@ -123,6 +125,12 @@ def _make_opponent(token: str, seat: int) -> agent.Agent:
     name = f'{_OPP_LABELS[token]}@{seat}'
     if token == 'v2dp':
         return V2ScoreDPAgent(name, verbose=False)
+    if token == 'c2ply':
+        from algo.ml.search_agent import V2TwoPlySearchAgent
+        return V2TwoPlySearchAgent(
+            name, mode='c_2ply', use_nn_prior=False,
+            blend_2ply=0.35, close_gap=0.40, top_k=4, verbose=False,
+        )
     if token == 'v2greedy':
         return V2FastGreedyAgent(name, verbose=False)
     if token == 'eval2plusv2':
@@ -148,9 +156,12 @@ def _make_opponent(token: str, seat: int) -> agent.Agent:
             rerank_betaori=False, peng_mode='none', tenpai_mode='none', verbose=False,
         )
     if token == 'r3e2e':
+        import os
         from algo.ml.route3_agent import V2Route3E2EAgent
+        rl_path = 'output/ml_v2/models/route3/e2e_rl_v2.pt'
+        ckpt = rl_path if os.path.exists(rl_path) else 'output/ml_v2/models/route3/e2e_aux.pt'
         return V2Route3E2EAgent(
-            name, model_path='output/ml_v2/models/route3/e2e_aux.pt',
+            name, model_path=ckpt,
             aux_guard_beta=4.0, resp_mode='v2dp_resp', verbose=False,
         )
     raise ValueError(f"Unsupported opponent token {token!r}")

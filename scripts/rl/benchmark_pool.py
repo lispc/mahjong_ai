@@ -95,6 +95,24 @@ class AgentFactory:
             from algo.ml.route3_agent import V2Route3E2EAgent
             return V2Route3E2EAgent('R3-E2E', model_path='output/ml_v2/models/route3/e2e_aux.pt',
                                     aux_guard_beta=4.0, resp_mode='v2dp_resp', verbose=False)
+        if self.kind == 'r3rl':
+            from algo.ml.route3_agent import V2Route3E2EAgent
+            return V2Route3E2EAgent('R3-RLv2', model_path='output/ml_v2/models/route3/e2e_rl_v2.pt',
+                                    aux_guard_beta=4.0, resp_mode='v2dp_resp', verbose=False)
+        if self.kind == 'c2ply':
+            from algo.ml.search_agent import V2TwoPlySearchAgent
+            return V2TwoPlySearchAgent('V2-2Ply', mode='c_2ply', use_nn_prior=False,
+                                       blend_2ply=0.35, close_gap=0.40, top_k=4, verbose=False)
+        if self.kind == 'nn2ply':
+            from algo.ml.search_agent import V2TwoPlySearchAgent
+            return V2TwoPlySearchAgent('NN-2Ply', mode='nn_2ply',
+                                       model_path='output/ml_v2/models/route3/e2e_rl_v2.pt',
+                                       blend_2ply=0.5, top_k=3, verbose=False)
+        if self.kind == 'pimc':
+            from algo.ml.search_agent import V2BeliefPIMCAgent
+            return V2BeliefPIMCAgent('NN-PIMC', model_path='output/ml_v2/models/route3/e2e_rl_v2.pt',
+                                     prior_source='nn', n_worlds=6, top_k=3, pimc_weight=0.5,
+                                     close_gap=0.25, verbose=False)
         if self.kind == 'beliefexp':
             return BeliefExpectimaxAgent('BeliefExp', verbose=False)
         if self.kind == 'beliefexpused':
@@ -197,6 +215,10 @@ _SIMPLE_TOKENS = {
     'r2nn': 'R2-NN',
     'r3pure': 'R3-PureNN',
     'r3v2resp': 'R3-E2E',
+    'r3rl': 'R3-RLv2',
+    'c2ply': 'V2-2Ply',
+    'nn2ply': 'NN-2Ply',
+    'pimc': 'NN-PIMC',
     'beliefexp': 'BeliefExp',
     'beliefexpused': 'BeliefExpUsed',
     'beliefexp-fast2': 'BeliefExp-fast2',

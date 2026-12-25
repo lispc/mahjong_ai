@@ -32,12 +32,13 @@
         <label class="ctrl-group" title="选择三家对手 AI">
           <span class="ctrl-label">对手</span>
           <select id="opp-select" class="ctrl-select">
-            <option value="v2dp">V2ScoreDP (规则最强)</option>
+            <option value="v2dp">V2ScoreDP (1-Ply规则)</option>
+            <option value="c2ply">V2-2Ply搜索 (当前最强)</option>
+            <option value="r3e2e">RL-路线3 端到端NN (v2)</option>
             <option value="r1xgb">ML-路线1 XGB残差</option>
             <option value="r1nn">ML-路线1 PyTorch混合</option>
             <option value="r2nn">ML-路线2 反事实重排</option>
-            <option value="r3e2e">ML-路线3 端到端NN</option>
-            <option value="mixed_ml">ML三路线同桌 (R1/R2/R3)</option>
+            <option value="mixed_ml">巅峰混战 (2Ply/R1/RL-NN)</option>
             <option value="v2greedy">V2Greedy (极速规则)</option>
             <option value="eval2plusv2">Eval2Plus</option>
             <option value="eval2v2">旧Eval2</option>
