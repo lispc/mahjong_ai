@@ -27,11 +27,12 @@
   const OPPONENT_PRESETS = {
     v2dp: ['v2dp', 'v2dp', 'v2dp'],
     c2ply: ['c2ply', 'c2ply', 'c2ply'],
+    farl: ['farl', 'farl', 'farl'],
     r1xgb: ['r1xgb', 'r1xgb', 'r1xgb'],
     r1nn: ['r1nn', 'r1nn', 'r1nn'],
     r2nn: ['r2nn', 'r2nn', 'r2nn'],
     r3e2e: ['r3e2e', 'r3e2e', 'r3e2e'],
-    mixed_ml: ['c2ply', 'r1xgb', 'r3e2e'],
+    mixed_ml: ['c2ply', 'farl', 'v2dp'],
     v2greedy: ['v2greedy', 'v2greedy', 'v2greedy'],
     eval2plusv2: ['eval2plusv2', 'eval2plusv2', 'eval2plusv2'],
     eval2v2: ['eval2v2', 'eval2v2', 'eval2v2'],

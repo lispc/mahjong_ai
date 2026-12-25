@@ -113,6 +113,18 @@ class AgentFactory:
             return V2BeliefPIMCAgent('NN-PIMC', model_path='output/ml_v2/models/route3/e2e_rl_v2.pt',
                                      prior_source='nn', n_worlds=6, top_k=3, pimc_weight=0.5,
                                      close_gap=0.25, verbose=False)
+        if self.kind == 'fapre':
+            from algo.ml.full_action_agent import V2FullActionNNAgent
+            return V2FullActionNNAgent('FA-Pretrain', model_path='output/ml_v2/models/full_action/fa_pretrain.pt',
+                                      aux_guard_beta=2.0, verbose=False)
+        if self.kind == 'farl':
+            from algo.ml.full_action_agent import V2FullActionNNAgent
+            return V2FullActionNNAgent('FA-PureNN-RL', model_path='output/ml_v2/models/full_action/fa_rl_best.pt',
+                                      aux_guard_beta=2.0, verbose=False)
+        if self.kind == 'farlraw':
+            from algo.ml.full_action_agent import V2FullActionNNAgent
+            return V2FullActionNNAgent('FA-PureNN-Raw', model_path='output/ml_v2/models/full_action/fa_rl_best.pt',
+                                      aux_guard_beta=0.0, verbose=False)
         if self.kind == 'beliefexp':
             return BeliefExpectimaxAgent('BeliefExp', verbose=False)
         if self.kind == 'beliefexpused':
@@ -219,6 +231,9 @@ _SIMPLE_TOKENS = {
     'c2ply': 'V2-2Ply',
     'nn2ply': 'NN-2Ply',
     'pimc': 'NN-PIMC',
+    'fapre': 'FA-Pretrain',
+    'farl': 'FA-PureNN-RL',
+    'farlraw': 'FA-PureNN-Raw',
     'beliefexp': 'BeliefExp',
     'beliefexpused': 'BeliefExpUsed',
     'beliefexp-fast2': 'BeliefExp-fast2',

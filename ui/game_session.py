@@ -29,6 +29,7 @@ SUPPORTED_RULES = (
 SUPPORTED_OPPONENTS = (
     'v2dp',
     'c2ply',
+    'farl',
     'v2greedy',
     'eval2plusv2',
     'eval2v2',
@@ -41,6 +42,7 @@ SUPPORTED_OPPONENTS = (
 _OPP_LABELS = {
     'v2dp': 'V2ScoreDP',
     'c2ply': 'V2-2Ply搜索',
+    'farl': '全动作纯NN(RL)',
     'v2greedy': 'V2Greedy',
     'eval2plusv2': 'Eval2PlusV2',
     'eval2v2': 'Eval2V2',
@@ -130,6 +132,14 @@ def _make_opponent(token: str, seat: int) -> agent.Agent:
         return V2TwoPlySearchAgent(
             name, mode='c_2ply', use_nn_prior=False,
             blend_2ply=0.35, close_gap=0.40, top_k=4, verbose=False,
+        )
+    if token == 'farl':
+        import os
+        from algo.ml.full_action_agent import V2FullActionNNAgent
+        rl_path = 'output/ml_v2/models/full_action/fa_rl_best.pt'
+        ckpt = rl_path if os.path.exists(rl_path) else 'output/ml_v2/models/full_action/fa_pretrain.pt'
+        return V2FullActionNNAgent(
+            name, model_path=ckpt, aux_guard_beta=2.0, verbose=False,
         )
     if token == 'v2greedy':
         return V2FastGreedyAgent(name, verbose=False)

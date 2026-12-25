@@ -73,7 +73,7 @@ from jaxenv import env as env_mod
 from jaxenv.beliefjax import belief_action
 from jaxenv.eval2jax import eval2_action
 from jaxenv.greedy import greedy_action
-from jaxenv.model_flax import build_model_flax
+from jaxenv.model_flax import build_flax_model
 from jaxenv.obs import observe, actor_of, OBS_DIM
 from jaxenv.search import improved_policy, improved_policy_ply2
 
@@ -512,6 +512,8 @@ def main():
     ap.add_argument('--minibatch-size', type=int, default=8192)
     ap.add_argument('--max-grad-norm', type=float, default=0.5)
     ap.add_argument('--seed', type=int, default=0)
+    ap.add_argument('--arch', choices=['tile_conv', 'suit_isolated'], default='tile_conv',
+                    help='Flax 策略网络架构（默认 tile_conv 保持 100%% 向后兼容）')
     ap.add_argument('--init', default='output/nn_full_action_best_flax.msgpack')
     ap.add_argument('--config', default='output/nn_full_action_best_config.json')
     ap.add_argument('--out-dir', default='output/jax_ppo')
@@ -567,12 +569,19 @@ def main():
     os.makedirs(args.out_dir, exist_ok=True)
     with open(args.config) as f:
         config = json.load(f)
+    config_to_save = dict(config)
+    if args.arch != 'tile_conv':
+        config_to_save['arch'] = args.arch
     # config 副本随产物落盘（convert_back 需要）
     with open(os.path.join(args.out_dir, 'config.json'), 'w') as f:
-        json.dump(config, f, indent=2)
+        json.dump(config_to_save, f, indent=2)
 
-    model = build_model_flax(config)
-    params = load_params(args.init)
+    model = build_flax_model(args.arch, config=config)
+    if args.init and args.init.lower() not in ('none', 'scratch'):
+        params = load_params(args.init)
+    else:
+        dummy_obs = jnp.zeros((1, config.get('input_dim', OBS_DIM)), jnp.float32)
+        params = model.init(jax.random.PRNGKey(args.seed), dummy_obs)['params']
     ref_params = params                      # 冻结 KL 锚（params 为不可变 pytree）
 
     # 对手池参数：GEN1 从 --opp-gen1 加载；BC = --init 的冻结副本（=ref_params）
@@ -623,7 +632,7 @@ def main():
 
     metrics_path = os.path.join(args.out_dir, 'metrics.jsonl')
     mlog = open(metrics_path, 'a', buffering=1)
-    print(f'[ppo] init={args.init} n_envs={args.n_envs} T={args.t_steps} '
+    print(f'[ppo] arch={args.arch} init={args.init} n_envs={args.n_envs} T={args.t_steps} '
           f'iters={args.iters} target={args.target_mode}'
           + (f' (k={args.search_k} draws={args.search_draws} '
              f'beta={args.search_beta} play_searched={play_searched}'

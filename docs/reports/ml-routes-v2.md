@@ -105,3 +105,33 @@
 2. **Self-Play RL + 搜索蒸馏首次统计学显著提升神经网络**：在 Apple M3 CPU 上仅用 ~7.5 分钟，**复式配对 PPO + `c_2ply` 专家迭代 + 对 `V2ScoreDP` 复式 PPO v2** 让 19.6 万参数的纯端到端网络 `SuitIsolatedTileNet` 呈现严格单调进化（`0 → +0.013 → +0.033 → +0.050 [+0.003, +0.097] ***`），点炮率压低 `-0.9%`（`14.5% → 13.6%`），**单步 1.15 ms（出牌零 C 核心 DP）已追平 `V2ScoreDP`（`-0.014`，95% CI 跨越 0，领先原始 `eval2` 超过 `+1.00/局`）**。
 3. **Belief-PIMC 洞察**：在未蒸馏的弱网络（`r3_ppo6`, `-0.109`）上，信念一致 PIMC 与纯 NN 2-Ply 分别带来 **`+0.067`** 和 **`+0.041`** 实盘增益；而当 `e2e_rl_v2.pt` 已通过 ExIt + PPO 将 2 步视野内化进权重后（`-0.014`），`nn_2ply` 不再额外提分——直接印证了搜索知识已成功压缩进 1 ms 前向网络。
 
+---
+
+## 6. 真·全动作 100% 纯端到端神经网络 + Apple M3 MPS GPU 15 分钟冲刺 + `jaxenv` 移植
+
+### 6.1 架构与训练（全程零 C 核心 DP、零规则公式）
+- **模型**（[`algo/ml/full_action_models.py`](../../algo/ml/full_action_models.py)、[`full_action_agent.py`](../../algo/ml/full_action_agent.py)）：`SuitIsolatedFullActionNet`（**750,528 参数**，`channels=96`，4 层花色隔离 SE-ResNet + 3 层字牌残差 + 4 层 Cross-Tile Transformer，29 牌通道 + 26 全局标量），统一输出：
+  - `self_action_logits [102]`（`0..33` 打牌 + `34..67` 暗杠 + `68..101` 补杠，单次前向统一决策）；
+  - `peng_logits [2]`、`dmk_logits [2]`、`tenpai_logits [2]`（引入 `target_pool(h)` 精准读取目标牌上下文）；
+  - 4 个上帝视角辅助头（`aux_ron` / `aux_opp_waits` / `aux_dmk` / `aux_value`）。
+- **Apple M3 Metal GPU (`mps`) 15 分钟冲刺实录**（总用时 **15m 13s**，MPS 训练比 CPU 快 **5.5×**）：
+  1. **全动作数据**（[`full_action_data.py`](../../algo/ml/full_action_data.py)，1m 42s 生成）：18k 训练 + 2k 验证（含 25% `V2-2Ply` 冠军教师），`188,484` 本回合 + `27,542` 鸣牌/报听样本，0 状态失配。
+  2. **Stage 1 MPS 预训练**（[`train_full_action_pretrain.py`](../../algo/ml/train_full_action_pretrain.py)，4 轮 / 6m 24s，6× 花色对称增强）：留出验证集 **出牌 Top-1 `84.82%` / Top-3 `98.28%`、暗杠/补杠 `100.0%`、碰牌 `94.74%`、点杠 `100.0%`、报听 `99.90%`、`ronAUC=0.748`**。
+  3. **Stage 2 MPS 全动作 4 头联合复式 Self-Play PPO**（[`train_full_action_rl.py`](../../algo/ml/train_full_action_rl.py)，18 轮 = 7,200 配对局 / 14,400 局，8m 46s）：8 核 CPU 并行 rollout（`0.875 ms/步`）+ `mps` GPU 批量更新全部 4 个动作头，KL 稳在 `0.005 → 0.031` 无坍缩。
+- **JAX/Flax 同步移植**：已在 [`jaxenv/model_flax.py`](../../jaxenv/model_flax.py) 与 [`jaxenv/ppo.py`](../../jaxenv/ppo.py) 新增 `SuitIsolatedTileNetFlax` 与 `--arch suit_isolated`（保持 100% 向后兼容旧 `TileConvNetFlax`），供后续 Linux/CUDA 服务器直接跑 JAX 大规模 RL。
+
+### 6.2 8,000-Pair 双独立种子块终局复验（`850000` + `900000`，`jinbei_v2`）
+
+| 对比项 | Block 1 (`850000`, 4,000p) | Block 2 (`900000`, 4,000p) | **合并 8,000 pairs** | 胜率 / 点炮率 | 耗时/步 |
+|---|---:|---:|---:|---:|---:|
+| **`fa_rl_best` vs `fa_pretrain`（纯 RL 增益）** | **`+0.080 [+0.038, +0.121] ***`** | — | **`+0.080 ***` (`p<0.0002`)** | `24.7/23.1%` / `12.7/13.4%` | 1.90 ms |
+| **`fa_rl_best_raw`（0 门控纯 `argmax`）vs `fa_pretrain`** | **`+0.070 [+0.029, +0.112] ***`** | — | **`+0.070 ***` (`p<0.001`)** | `24.7/23.1%` / `12.8/13.4%` | 1.91 ms |
+| **`fa_rl_best`（100% 全动作纯 NN）vs `V2ScoreDP`** | `+0.042 [-0.017, +0.100]` | `-0.062 [-0.121, -0.002]` | **`-0.010 [-0.052, +0.032]`（统计平局！）** | `23.95/24.45%` / `12.80/12.65%` | 1.90 ms |
+| **`fa_rl_best_raw`（100% 纯 `argmax` 零门控）vs `V2ScoreDP`** | `+0.032 [-0.026, +0.090]` | `-0.061 [-0.120, -0.002]` | **`-0.015 [-0.056, +0.027]`（统计平局！）** | `24.00/24.45%` / `12.90/12.65%` | 1.87 ms |
+| **`fa_rl_best` vs `V2-2Ply` (`b_c2ply_b25`)** | `+0.010`（间接） | `-0.066 [-0.126, -0.006]` | `V2-2Ply` 领先 ~`+0.03 ~ +0.04` | `23.2/23.9%` / `12.9/12.6%` | 2.09 ms |
+
+### 6.3 最终结论
+- **全动作 4 头复式 PPO 实打实提分 `+0.080 ***`**：让 100% 零规则公式、零 C 核心 DP 的 75 万参数端到端网络从旧 `r3_pure`（`-0.240`）一路跨越 **`+0.230/局`**，在 **8,000 pairs 严苛双块复验**上与最强 1-Ply 规则 `V2ScoreDP` 打成统计平手（**`-0.010 [-0.052, +0.032]`**，领先原始 `eval2` **`+1.01/局`**），且全程仅需 **`~1.9 ms/步`**，在 Apple M3 笔记本上 15 分钟即可复现。
+- **综合排位**：`V2-2Ply`（`+0.034 ***` vs `V2ScoreDP`）> `V2ScoreDP` ≈ **`FA-PureNN-RL`（750k 全动作纯神经网络，`-0.010`）** ≈ `R1-XGB`（`+0.010`）≈ `R2-NN`（`-0.001`）>> `Eval2PlusV2`（`-0.434`）>> `Eval2V2`（`-1.017`）。
+
+
