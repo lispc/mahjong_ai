@@ -49,8 +49,11 @@ def _paired_ci(a_wins, b_wins, n_pairs, z=1.96):
 
 
 def main():
-    import torch
-    torch.set_num_threads(1)
+    try:
+        import torch
+        torch.set_num_threads(1)
+    except ImportError:
+        pass
 
     parser = argparse.ArgumentParser(description='Duplicate tournament benchmark')
     parser.add_argument('--a', required=True, help='candidate A token')
@@ -61,6 +64,8 @@ def main():
     parser.add_argument('--mirror-positions', action='store_true')
     parser.add_argument('--workers', type=int, default=os.cpu_count())
     parser.add_argument('--seed-offset', type=int, default=0)
+    parser.add_argument('--rules', default=None,
+                        help='rule preset name (e.g. jinbei_v1, jinbei_v2, jinbei_v2_riichi_lite, datong_108)')
     parser.add_argument('--output', default=None,
                         help='optional path to write raw results pickle')
     args = parser.parse_args()
@@ -75,7 +80,7 @@ def main():
 
     games_per_seed = 8 if args.mirror_positions else 2
     total_games = args.n_seeds * games_per_seed
-    print(f'Duplicate benchmark: {a_name} vs {b_name}')
+    print(f'Duplicate benchmark: {a_name} vs {b_name} (rules={args.rules or "jinbei_v1"})')
     print(f'Opponents: {opp_names}')
     print(f'Seeds: {args.n_seeds}, positions mirrored: {args.mirror_positions}, '
           f'total games: {total_games}, workers: {args.workers}')
@@ -84,7 +89,8 @@ def main():
     results = run_duplicate_tournament(
         a_factory, b_factory, opp_factories,
         n_seeds=args.n_seeds, mirror_positions=args.mirror_positions,
-        verbose=False, n_workers=args.workers, seed_offset=args.seed_offset)
+        verbose=False, n_workers=args.workers, seed_offset=args.seed_offset,
+        rules=args.rules)
     dt = time.time() - t0
 
     # Aggregate simple win rates
@@ -130,13 +136,18 @@ def main():
     score_diff_sum = 0.0
     score_diff_sq = 0.0
 
-    def _seat_score(r, cand):
-        # 推倒胡计分代理：自摸三家付 (+3)，点和一家付 (+1)，放炮 -1，其余 0
+    def _seat_score(r, cand, pos):
+        # 优先使用引擎结算的真实零和得分（v2 规则）；无 scores 字段时回退 v1 计分代理
+        scores = r.get('scores')
+        if scores is not None and pos < len(scores):
+            return float(scores[pos])
         if r.get('winner') == cand:
             return 3.0 if r.get('win_type') == 'self' else 1.0
         if r.get('win_type') == 'ron' and r.get('dealer') == cand:
             return -1.0
         return 0.0
+
+    has_exact_scores = bool(results and results[0].get('scores') is not None)
 
     # Results are ordered: for each seed, for each position, A then B.
     for i in range(0, len(results), 2):
@@ -153,8 +164,8 @@ def main():
             b_wins += 1
         else:
             pair_draws += 1
-        sd = (_seat_score(results[i], candidate_a)
-              - _seat_score(results[i + 1], candidate_b))
+        sd = (_seat_score(results[i], candidate_a, pos)
+              - _seat_score(results[i + 1], candidate_b, pos))
         score_diff_sum += sd
         score_diff_sq += sd * sd
 
@@ -163,20 +174,29 @@ def main():
     print(f'  A wins {a_wins}/{n_pairs} ({a_wins/n_pairs:.1%})')
     print(f'  B wins {b_wins}/{n_pairs} ({b_wins/n_pairs:.1%})')
     print(f'  Ties   {pair_draws}/{n_pairs} ({pair_draws/n_pairs:.1%})')
-    print(f'  A-B = {diff:+.1%}, 95% CI [{lo:+.1%}, {hi:+.1%}]')
+    print(f'  Win diff A-B = {diff:+.1%}, 95% CI [{lo:+.1%}, {hi:+.1%}]')
     score_mean = score_diff_sum / n_pairs
     score_var = max(score_diff_sq / n_pairs - score_mean ** 2, 0.0)
     score_se = math.sqrt(score_var / n_pairs)
     score_lo = score_mean - 1.96 * score_se
     score_hi = score_mean + 1.96 * score_se
-    print(f'  Score-proxy A-B (self=+3, ron=+1, deal-in=-1): {score_mean:+.3f}, '
+    score_label = 'Exact Score A-B (zero-sum)' if has_exact_scores else 'Score-proxy A-B (self=+3, ron=+1, deal-in=-1)'
+    print(f'  {score_label}: {score_mean:+.3f}, '
           f'95% CI [{score_lo:+.3f}, {score_hi:+.3f}]')
-    if lo > 0:
-        print(f'  => {a_name} significantly stronger (CI excludes 0)')
-    elif hi < 0:
-        print(f'  => {b_name} significantly stronger (CI excludes 0)')
+    if has_exact_scores:
+        if score_lo > 0:
+            print(f'  => {a_name} significantly stronger on exact score (CI excludes 0)')
+        elif score_hi < 0:
+            print(f'  => {b_name} significantly stronger on exact score (CI excludes 0)')
+        else:
+            print('  => exact score difference not significant at 95%')
     else:
-        print('  => difference not significant at 95%')
+        if lo > 0:
+            print(f'  => {a_name} significantly stronger (CI excludes 0)')
+        elif hi < 0:
+            print(f'  => {b_name} significantly stronger (CI excludes 0)')
+        else:
+            print('  => difference not significant at 95%')
 
     if args.output:
         import pickle

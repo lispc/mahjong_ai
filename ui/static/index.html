@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>晋北麻将 · AI 对战与分析台</title>
+  <link rel="stylesheet" href="/static/style.css" onerror="this.onerror=null;this.href='style.css';">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Control Bar -->
+    <header class="topbar">
+      <div class="topbar-brand">
+        <span class="brand-emblem" aria-hidden="true">發</span>
+        <div class="brand-titles">
+          <h1 class="brand-title">晋北麻将 · AI 对战与分析台</h1>
+          <span class="brand-sub" id="topbar-meta">加载中...</span>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <label class="ctrl-group" title="选择规则预设">
+          <span class="ctrl-label">规则</span>
+          <select id="rule-select" class="ctrl-select">
+            <option value="jinbei_v2">晋北v2 · 必报听</option>
+            <option value="jinbei_v2_riichi_lite">自选报听 ×2</option>
+            <option value="datong_108">大同108 · 无字</option>
+            <option value="jinbei_v1">旧版v1</option>
+          </select>
+        </label>
+
+        <label class="ctrl-group" title="选择三家对手 AI">
+          <span class="ctrl-label">对手</span>
+          <select id="opp-select" class="ctrl-select">
+            <option value="v2dp">V2ScoreDP (规则最强)</option>
+            <option value="r1xgb">ML-路线1 XGB残差</option>
+            <option value="r1nn">ML-路线1 PyTorch混合</option>
+            <option value="r2nn">ML-路线2 反事实重排</option>
+            <option value="r3e2e">ML-路线3 端到端NN</option>
+            <option value="mixed_ml">ML三路线同桌 (R1/R2/R3)</option>
+            <option value="v2greedy">V2Greedy (极速规则)</option>
+            <option value="eval2plusv2">Eval2Plus</option>
+            <option value="eval2v2">旧Eval2</option>
+            <option value="mixed">混合桌 (DP/Greedy/Plus)</option>
+          </select>
+        </label>
+
+        <label class="ctrl-group ctrl-seed" title="留空使用随机种子，输入整数可复现发牌">
+          <span class="ctrl-label">种子</span>
+          <input id="seed-input" class="ctrl-input" type="text" inputmode="numeric" placeholder="随机种子" autocomplete="off">
+        </label>
+
+        <button id="btn-new-game" class="btn btn-primary" type="button">新开一局</button>
+        <button id="btn-auto-step" class="btn btn-secondary" type="button" title="快捷键 A">AI代打一步 <kbd>A</kbd></button>
+
+        <div class="topbar-divider" aria-hidden="true"></div>
+
+        <label class="switch-pill switch-debug" title="开关开发者调试面板与手牌 EV 标注 (快捷键 D)">
+          <input id="toggle-debug" type="checkbox">
+          <span class="switch-track"><span class="switch-thumb"></span></span>
+          <span class="switch-text">🛠 开发调试模式</span>
+        </label>
+
+        <label id="god-toggle-wrap" class="switch-pill switch-god hidden" title="透视三家手牌与真实听牌 (快捷键 G)">
+          <input id="toggle-god" type="checkbox">
+          <span class="switch-track"><span class="switch-thumb"></span></span>
+          <span class="switch-text">👁 上帝视角</span>
+        </label>
+      </div>
+    </header>
+
+    <!-- Main Workspace: Table + Sliding Debug Inspector -->
+    <main class="workspace">
+      <!-- Left/Main: Emerald Mahjong Table + Human Hand Dock -->
+      <section class="table-stage" aria-label="麻将牌桌">
+        <div class="mahjong-table" id="mahjong-table">
+          <!-- Top Seat: Across (对家) -->
+          <div class="seat-zone seat-across" id="seat-across"></div>
+
+          <!-- Middle Row: Left (上家) | Center Hub | Right (下家) -->
+          <div class="table-middle">
+            <div class="seat-zone seat-left" id="seat-left"></div>
+
+            <div class="table-center">
+              <!-- Discard Rivers arranged around center hub -->
+              <div class="river-slot river-across" id="river-across" aria-label="对家牌河"></div>
+
+              <div class="center-mid-row">
+                <div class="river-slot river-left" id="river-left" aria-label="上家牌河"></div>
+
+                <div class="center-hub" id="center-hub">
+                  <div class="compass-ring">
+                    <span class="compass-dir compass-top" data-rel="across">对家</span>
+                    <span class="compass-dir compass-left" data-rel="left">上家</span>
+                    <span class="compass-dir compass-right" data-rel="right">下家</span>
+                    <span class="compass-dir compass-bottom" data-rel="self">你</span>
+                    <div class="hub-core">
+                      <div class="wall-badge" id="hub-wall">
+                        <span class="wall-label">余牌</span>
+                        <span class="wall-num" id="wall-count">--</span>
+                      </div>
+                      <div class="hub-turn-meta" id="hub-turn-meta">回合 0</div>
+                    </div>
+                  </div>
+
+                  <div class="hub-rules-pills" id="hub-rules-pills"></div>
+                  <div class="hub-last-action" id="hub-last-action">等待开局...</div>
+                  <button id="btn-show-result" class="btn btn-gold btn-sm hidden" type="button">查看本局结算</button>
+                </div>
+
+                <div class="river-slot river-right" id="river-right" aria-label="下家牌河"></div>
+              </div>
+
+              <div class="river-slot river-self" id="river-self" aria-label="你的牌河"></div>
+            </div>
+
+            <div class="seat-zone seat-right" id="seat-right"></div>
+          </div>
+        </div>
+
+        <!-- Bottom Dock: Contextual Action Bar + Self Status/Melds + Interactive Hand -->
+        <div class="self-dock" id="self-dock">
+          <!-- Contextual Glowing Action Bar (Claims / Tenpai / Self-Gangs) -->
+          <div class="action-bar hidden" id="action-bar" role="region" aria-label="可用操作"></div>
+
+          <!-- Self Player Info + Open Melds -->
+          <div class="self-header-row">
+            <div class="self-meta" id="self-meta"></div>
+            <div class="self-waits-strip hidden" id="self-waits-strip"></div>
+            <div class="self-melds" id="self-melds"></div>
+          </div>
+
+          <!-- Your Closed Hand -->
+          <div class="self-hand-wrap">
+            <div class="self-hand" id="self-hand" aria-label="你的手牌"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Panel: Developer Debug Inspector Drawer (ONLY open when Debug Mode ON) -->
+      <aside class="debug-drawer" id="debug-drawer" aria-label="开发者调试面板" aria-hidden="true">
+        <div class="drawer-header">
+          <div class="drawer-title-row">
+            <span class="drawer-title">🛠 开发者调试面板</span>
+            <div class="drawer-telemetry" id="drawer-telemetry"></div>
+          </div>
+          <nav class="drawer-tabs" role="tablist">
+            <button class="drawer-tab active" data-tab="coach" role="tab" aria-selected="true" type="button">🎯 决策剖析</button>
+            <button class="drawer-tab" data-tab="opponents" role="tab" aria-selected="false" type="button">🔍 对手读牌</button>
+            <button class="drawer-tab" data-tab="trace" role="tab" aria-selected="false" type="button">📜 AI轨迹</button>
+          </nav>
+        </div>
+
+        <div class="drawer-body">
+          <div class="tab-panel active" id="panel-coach" role="tabpanel"></div>
+          <div class="tab-panel" id="panel-opponents" role="tabpanel"></div>
+          <div class="tab-panel" id="panel-trace" role="tabpanel"></div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- End-of-Hand Result Overlay Modal -->
+    <div class="modal-backdrop hidden" id="result-modal" role="dialog" aria-modal="true" aria-labelledby="result-modal-title">
+      <div class="modal-card">
+        <button class="modal-close" id="btn-close-result" type="button" title="收起弹窗查看牌桌 (Esc)" aria-label="关闭">&times;</button>
+        <div class="modal-content" id="result-modal-content"></div>
+        <div class="modal-actions">
+          <button class="btn btn-primary" id="btn-modal-new" type="button">再来一局</button>
+          <button class="btn btn-gold" id="btn-modal-replay" type="button">同种子复盘</button>
+          <button class="btn btn-ghost" id="btn-modal-inspect" type="button">查看牌桌</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast Notification Area -->
+    <div class="toast-container" id="toast-container" aria-live="polite"></div>
+  </div>
+
+  <script src="/static/app.js" defer onerror="var s=document.createElement('script');s.src='app.js';document.body.appendChild(s);"></script>
+</body>
+</html>

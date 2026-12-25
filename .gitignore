@@ -6,6 +6,7 @@ __pycache__/
 *.so
 *.o
 *.c
+!algo/eval/_fast_core.c
 *.cpp
 *.h
 *.bak
@@ -13,6 +14,7 @@ __pycache__/
 .idea/
 output/
 output_old/
+archive/tmp/
 build/
 jaxenv/tables.npz
 jaxenv/tables_eval2.npz

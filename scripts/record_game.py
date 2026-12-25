@@ -10,52 +10,8 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import agent
-from algo.agents.expectimax_eval2 import ExpectiMaxEval2Agent, ExpectiMaxEval2DefenseAgent
-from algo.agents.mcts_eval2 import MCTSEval2Agent
-from algo.agents.mcts import MCTSAgent
-from algo.agents.shanten_ukeire import ShantenUkeireAgent, ShantenUkeireV3Agent
 from driver.engine import play_game
-
-
-def make_baseline():
-    return agent.Agent('Baseline', verbose=False)
-
-
-def make_eval2ctx():
-    return ExpectiMaxEval2Agent('Eval2Ctx', verbose=False, max_candidates=6)
-
-
-def make_eval2ctx_bd():
-    return ExpectiMaxEval2DefenseAgent('Eval2Ctx+BD', verbose=False,
-                                       defense_weight=3.0, safe_mode=True)
-
-
-def make_mcts_eval2():
-    return MCTSEval2Agent('MCTS-Eval2', samples=5, max_candidates=4, verbose=False)
-
-
-def make_mcts():
-    return MCTSAgent('MCTS', depth=1, samples=250, verbose=False)
-
-
-def make_shanten_ukeire():
-    return ShantenUkeireAgent('ShantenUkeire', verbose=False)
-
-
-def make_shanten_ukeire_v3():
-    return ShantenUkeireV3Agent('ShantenUkeireV3', verbose=False, defense_weight=2.0)
-
-
-AGENTS = {
-    'baseline': make_baseline,
-    'eval2ctx': make_eval2ctx,
-    'eval2ctx_bd': make_eval2ctx_bd,
-    'mcts_eval2': make_mcts_eval2,
-    'mcts': make_mcts,
-    'shanten_ukeire': make_shanten_ukeire,
-    'shanten_ukeire_v3': make_shanten_ukeire_v3,
-}
+from scripts.rl.benchmark_pool import _make_factory
 
 
 def main():
@@ -64,23 +20,31 @@ def main():
                         help='Output JSON path. Default: output/replay_<timestamp>.json')
     parser.add_argument('-s', '--seed', type=int, default=None,
                         help='Random seed for reproducibility.')
-    parser.add_argument('--agents', nargs=4, default=['eval2ctx', 'baseline', 'mcts', 'mcts_eval2'],
-                        help='Four agent names from: baseline, eval2ctx, eval2ctx_bd, mcts_eval2, mcts')
+    parser.add_argument('--agents', nargs=4,
+                        default=['eval2plusmeld', 'eval2plus', 'racemeld', 'fasteval2'],
+                        help='Four agent tokens accepted by scripts/rl/benchmark_pool.py')
+    parser.add_argument('--rules', default=None,
+                        help='Rule preset name (e.g. jinbei_v1, jinbei_v2, jinbei_v2_riichi_lite, datong_108)')
     args = parser.parse_args()
 
     if args.seed is not None:
         import random
         random.seed(args.seed)
 
-    factories = [AGENTS[name] for name in args.agents]
-    agents = [f() for f in factories]
+    agents = []
+    for i, tok in enumerate(args.agents):
+        factory, _ = _make_factory(tok)
+        ag = factory()
+        ag.name = f'{ag.name}@{i}'
+        agents.append(ag)
 
-    result = play_game(agents, verbose=False, record_time=True, record_log=True)
+    result = play_game(agents, seed=args.seed, verbose=False, record_time=True,
+                       record_log=True, rules=args.rules)
 
     output_path = args.output
     if output_path is None:
         ts = int(time.time())
-        output_path = 'output/replay_{}.json'.format(ts)
+        output_path = f'output/replay_{ts}.json'
     os.makedirs(os.path.dirname(output_path) or '.', exist_ok=True)
 
     with open(output_path, 'w', encoding='utf-8') as f:

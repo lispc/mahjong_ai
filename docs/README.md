@@ -6,6 +6,7 @@
 
 | 文档 | 内容 | 更新频率 |
 |---|---|---|
+| [`rules-v2.md`](rules-v2.md) | **晋北麻将·极简平衡版（v2 规则规范）与可扩展多规则架构（`rules/`）**。v2 唯一事实来源。 | 规则变更时 |
 | [`handoff.md`](handoff.md) | **当前项目状态、最强配置、下一步建议**。换机器或换人时先看这篇。 | 每次重大迭代 |
 | [`eval-protocol.md`](eval-protocol.md) | **评测协议：标准考场、晋升/放弃门槛、目标函数结论**。任何 benchmark 决策前必读。 | 协议变更时 |
 | [`plan-beliefjax-0720.md`](plan-beliefjax-0720.md) | 最近一批执行计划（BeliefExp→JAX + 防守蒸馏，**已结案**：P2 判决防守知识可蒸馏但不破均衡） | 已结案 |
@@ -18,6 +19,7 @@
 
 | 文档 | 主题 |
 |---|---|
+| [`reports/ml-routes-v2.md`](reports/ml-routes-v2.md) | **`jinbei_v2` 机器学习/神经网络三路线实验报告（2026-12）**：Oracle 体检 + 路线 1（Neuro-Symbolic XGB/GRU）/ 路线 2（反事实重排）/ 路线 3（花色隔离端到端 NN）4,000-pair 独立样本外大擂台 |
 | [`reports/used-paircoef-ab-0720.md`](reports/used-paircoef-ab-0720.md) | **used 修复 + pair_coef A/B 双阴性**：used-aware eval2 −2.6% 显著负（更守但不更强第四次同构）；pair_coef 1.0/0.6 无差异维持现状 |
 | [`reports/eval2-alternatives-0719.md`](reports/eval2-alternatives-0719.md) | **eval2 无法超越的考古结论**（精确 2 步随机 DP）+ C1 结案（深度饱和）；文献对照 |
 | [`reports/gumbel-deploy-0719.md`](reports/gumbel-deploy-0719.md) | π' 部署（S1）+ NN 叶 A/B 双证伪；平台 accounting 规则 |

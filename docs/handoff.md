@@ -6,10 +6,34 @@
 
 ## 1. 当前最强配置
 
+> **✨ 2026-12 破案与 New Baselines 晋升（纯 C 规则基线，零 NN / 零 GPU）**：
+> 深度代码考古发现旧 `eval2` 存在 5 面子=和牌幻觉、无视七对子、无视 `used`/自弃牌、无 1 摸胡牌速度加权与 3× 荣和供应、放弃副露等硬伤；历史 `BeliefExpUsed`（−2.6%）的阴性实为捆绑自杀报听锁手 + top-8 剪枝 + 过早防守让步所致。
+>
+> 新增零依赖纯 C 查表与 DP 核心 [`algo/eval/_fast_core.c`](../algo/eval/_fast_core.c)（`fast_core.py`）及新规则基线 [`algo/agents/fast_dp_agent.py`](../algo/agents/fast_dp_agent.py)，按 `docs/eval-protocol.md` 通过 **5000p + 独立 5000p 复跑 + 主动副露混合池** 全部晋升门限：
+>
+> - **v1 完整动作 New Baseline = `eval2plusmeld`（`Eval2PlusAgent(allow_meld=True, allow_gang=True)`，0.16 ms/步，与 C 版 `eval2` 同速）**
+>   - vs `Baseline`（3×Base，5000p s=0 / 5000p s=10k）：**+11.74% [+10.37,+13.11]** / **+12.22% [+10.87,+13.57]**（合并 10000p **+11.98%**，24.5×SE）；`score-proxy` **+0.213**；点炮率低 1.9–2.8pp；
+>   - vs `Baseline`（主动副露混合池 `Base,Eval2Plus,Eval2PlusMeld`，3000p）：**+11.77% [+10.02,+13.51]**，`score-proxy` **+0.211**，点炮 **16.0% vs 19.4%**（−3.4pp）；
+>   - 2000 局 4 人池（`Eval2PlusMeld / RaceMeld / Base / Eval2Plus`）：胜率 **31.6% / 30.2% / 19.4% / 18.6%**，点炮 **17.0% / 18.1% / 21.5% / 19.4%**。
+> - **v1 纯闭手 New Baseline = `eval2plus`（`Eval2PlusAgent(allow_meld=False)`，0.19 ms/步）**
+>   - vs `Baseline`（5000p s=0 / 5000p s=10k / 3000p 混合池）：**+1.18% [+0.32,+2.04]** / **+1.06% [+0.19,+1.93]** / **+1.23% [+0.09,+2.38]**（合并 10000p **+1.12%**，双独立种子显著，点炮更低）。
+> - **概率 DP 基线 = `racemeld`（`FastRaceDPAgent(allow_meld=True, allow_gang=True)`，~2.0 ms/步）**
+>   - 主动副露混合池 vs `Baseline` 2000p：**+12.85% [+10.56,+15.14]**，`score-proxy` **+0.227**，点炮 −3.7pp；与 `Eval2PlusMeld` 平局（−0.15%），为 v2 多番型/零和攻守 EV 引擎底座。
+> - **v2 规则引擎与可扩展 `rules/` 包已落地（2026-12）**：
+>   - 新增零依赖 [`rules/`](../rules/__init__.py)（`TileSet` / 冻结 `RuleConfig` / `YakuEvaluator` / `Scorer` / 4 预设 `jinbei_v1, jinbei_v2, jinbei_v2_riichi_lite, datong_108` / 4 生命周期钩子），升级 [`driver/engine.py`](../driver/engine.py)（默认 `rules=None` 100% 兼容 v1），全 23 项边界与 100 局压力测试通过（[`tests/test_rules_v2.py`](../tests/test_rules_v2.py)）。
+>   - 新增 v2 多番型+攻守 EV 规则基线 [`algo/agents/v2_rule_agent.py`](../algo/agents/v2_rule_agent.py)（`V2ScoreDPAgent` / `V2FastGreedyAgent`），经一轮 LLM 双法医子代理战败解剖 + 6 项处方迭代后，在**样本外 3000 pairs 复式评测**（主动混合对手 `Eval2V2, Eval2PlusV2, V2ScoreDP`）全面碾压旧 `eval2` 与 `Eval2PlusV2`：
+>     - **`jinbei_v2`（必报听 + 一包三）**：`V2ScoreDP` vs `Eval2V2` **Δscore = +1.105 [+1.009, +1.201]**（22.6×SE，胜率 31.5% vs 21.5%，点炮 11.2% vs 21.4%）；vs `Eval2PlusV2` **+0.362 [+0.276, +0.448]**；`V2Greedy`（0.21 ms 与 `eval2` 同速）vs `Eval2V2` **+1.030 [+0.935, +1.126]**；`V2ScoreDP` vs `V2Greedy` **+0.075 [+0.017, +0.133]**。
+>     - **`jinbei_v2_riichi_lite`（自选报听 ×2）**：`V2ScoreDP` vs `Eval2V2` **+1.689 [+1.518, +1.859]**；vs `Eval2PlusV2` **+0.455 [+0.303, +0.607]**。
+>     - **`datong_108`（108 张无字）**：`V2ScoreDP` vs `Eval2V2` **+0.867 [+0.774, +0.960]**；vs `Eval2PlusV2` **+0.301 [+0.223, +0.379]**；vs `V2Greedy` **+0.091 [+0.035, +0.148]**。
+>     - **4 人池 2000 局（`jinbei_v2`）**：`V2ScoreDP` **+0.484/局**（win 27.5%, di 11.6%）> `V2Greedy` **+0.346/局** > `Eval2PlusV2` **−0.029/局** > `Eval2V2` **−0.801/局**（win 18.1%, di 25.4%）。
+>   - 详细规范见 [`docs/rules-v2.md`](rules-v2.md)；旧实验代码已归档至 `archive/`。
+
+<details><summary>2026-07-19 规则断代重锚存档（旧 Baseline 时代）</summary>
+
 > **⚠️ 2026-07-19 规则断代**：arena 修复副露和牌/七对子判负后，断代前所有
 > benchmark（含本节历史数字）不可与断代后直接比较。断代后重锚结论（duplicate）：
 >
-> - **当前 best（anchor）= `baseline`**（纯 eval2 贪心，无 NN、无搜索）
+> - **旧 best（anchor）= `baseline`**（纯 eval2 贪心，无 NN、无搜索）
 >   - Baseline vs BeliefExp 5000p：+2.5% [+1.5,+3.4]
 >   - Baseline vs hybridnm:NM:jax_gumbel_iter92 5000p：+2.1% [+0.9,+3.4]
 > - **最强 NN 权重 = `output/nn_full_action_best.pt`**，以 `hybridnm`（禁碰杠
@@ -18,6 +42,8 @@
 > - 旧 Hybrid（可碰杠形态）在真规则下死刑（vs NM −18.4%）：NN response 头碰牌 +
 >   搜索层对压缩副露表示误判 = 僵尸 meta artifact（详见 §4 C5 节）
 > - 断代前晋升链（含 1b AZ +2.0%）全部作废，勿再引用断代前数字作强度依据
+
+</details>
 
 断代前最强配置（存档，勿用）：`HybridNNBeliefAgent('Hybrid-FullAction-Gumbel92',
 nn_model_path='output/jax_gumbel_iter92.pt', belief_kind='beliefexp',

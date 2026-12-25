@@ -80,8 +80,20 @@ class Agent:
         return False
 
     def respond_gang(self, tile_val, context=None):
-        """是否杠牌。基类默认不杠。"""
+        """是否点杠（他人弃牌）。基类默认不杠。"""
         return False
+
+    def choose_self_gang(self, candidates, context=None):
+        """摸牌后自主暗杠/补杠接口（v2 规则）。
+
+        candidates: list of (gang_type, tile_val)，其中 gang_type in {'ankan', 'buhang'}。
+        返回要执行的 (gang_type, tile_val) 或 None（不杠）。基类默认不杠。
+        """
+        return None
+
+    def on_rules(self, ruleset):
+        """可选回调：引擎在开局前把当前 RuleSet 通知给 Agent，便于自适应规则。"""
+        self.ruleset = ruleset
 
     def print(self):
         print(self.name + ':' + tile.display_tiles(self.cur))

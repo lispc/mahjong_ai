@@ -31,6 +31,8 @@ def compute_metrics(results, agent_names):
         'ron_wins': 0,
         'deal_ins': 0,
         'draws_seen': 0,
+        'total_score': 0.0,
+        'has_scores': False,
         'decision_times': [],
     } for name in agent_names}
 
@@ -39,10 +41,14 @@ def compute_metrics(results, agent_names):
 
     for r in results:
         players = r.get('players_order', [])
-        for p in players:
+        scores = r.get('scores')
+        for idx, p in enumerate(players):
             bn = _base_name(p)
             if bn in metrics:
                 metrics[bn]['games'] += 1
+                if scores is not None and idx < len(scores):
+                    metrics[bn]['total_score'] += float(scores[idx])
+                    metrics[bn]['has_scores'] = True
 
         for bn, times in r.get('decision_times', {}).items():
             if bn in metrics:
@@ -77,6 +83,7 @@ def compute_metrics(results, agent_names):
         m['ron_rate'] = m['ron_wins'] / g
         m['deal_in_rate'] = m['deal_ins'] / g
         m['draw_rate'] = m['draws_seen'] / g
+        m['avg_score'] = m['total_score'] / g if m['has_scores'] else 0.0
         times = m['decision_times']
         m['avg_decision_time'] = sum(times) / max(len(times), 1) if times else 0.0
         m['total_decisions'] = len(times)
