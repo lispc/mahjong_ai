@@ -13,7 +13,11 @@
     - `jinbei_v2_riichi_lite`：`V2ScoreDP` vs `Eval2V2` **+1.689/局**，vs `Eval2PlusV2` **+0.455/局**；
     - `datong_108`：`V2ScoreDP` vs `Eval2V2` **+0.867/局**，vs `Eval2PlusV2` **+0.301/局**。
 - **v1 破案与规则基线**：[`algo/eval/_fast_core.c`](algo/eval/_fast_core.c) + [`algo/agents/fast_dp_agent.py`](algo/agents/fast_dp_agent.py) 在旧 v1 规则下亦已稳胜 `eval2`（纯闭手 `Eval2Plus` 10000p **+1.12%**，全动作 `Eval2PlusMeld` 0.16 ms **+11.98%**）。
-- **互动 Web UI + 实时开发调试模式已上线**：[`ui/server.py`](ui/server.py) 提供零依赖本地对战台，支持 4 套规则与 4 类 AI 对手；打开右上角 **开发调试模式** 可实时查看 `V2ScoreDP` 的进攻/弃和（PUSH/BETAORI）切换、每张手牌 EV/P_win/P_ron 候选表、开杠/报听/鸣牌公式对比、对手读牌与绝对安牌，以及可选 **上帝视角**。
+- **互动 Web UI + 实时开发调试模式已上线**：[`ui/server.py`](ui/server.py) 提供零依赖本地对战台，支持 4 套规则与全部规则/搜索/ML/RL 对手（含 `V2-2Ply搜索`、`RL-路线3 端到端NN`、路线 1/2 混合模型）；打开右上角 **开发调试模式** 可实时查看 `V2ScoreDP` 的进攻/弃和（PUSH/BETAORI）切换、每张手牌 EV/P_win/P_ron 候选表、开杠/报听/鸣牌公式对比、对手读牌与绝对安牌，以及可选 **上帝视角**。
+- **ML / 神经网络三路线 + 多步搜索 + 复式 Self-Play RL 已落地（[`algo/ml/`](algo/ml/__init__.py)，详报见 [`docs/reports/ml-routes-v2.md`](docs/reports/ml-routes-v2.md)）**：
+  - **新最强 Agent（方向 B：2-Ply Expectimax）**：[`V2TwoPlySearchAgent`](algo/ml/search_agent.py)（`c2ply`，单步 `4.1 ms`）在 `jinbei_v2` 独立样本外 5,200 pairs 复式评测中首次统计学显著超越 `V2ScoreDP`：**`+0.034 [+0.002, +0.065] ***`**（胜率 `+0.6% ~ +0.8%` 且点炮持平）。
+  - **纯端到端神经网络 + 复式 Self-Play RL（路线 3 + 方向 C）**：[`SuitIsolatedTileNet`](algo/ml/route3_models.py)（19.6 万参数，花色隔离 ResNet + Cross-Tile Attention + 6× 花色对称增强 + 4 上帝视角辅助头）经复式配对 PPO + `c_2ply` 搜索蒸馏 Expert Iteration + 对 `V2ScoreDP` PPO v2（[`rl_selfplay.py`](algo/ml/rl_selfplay.py)，Apple M3 CPU 仅 ~7.5 分钟）后，在 4,000 pairs 独立测试集上严格单调提升 **`+0.050 [+0.003, +0.097] ***`**，以单步 **`1.15 ms`、出牌零 C 核心 DP** 追平 `V2ScoreDP`（`-0.014 [-0.074, +0.046]`，领先原始 `eval2` 超过 `+1.00/局`）。
+  - **路线 1 / 路线 2 混合模型**：XGB/GRU 序列读牌 + 去沉没未来零和价值残差（`r1xgb` `+0.010`，点炮降 `-1.4%`）与反事实配对重排（`r2nn` `-0.001`，胜率微升）均与 `V2ScoreDP` 位于同一实力前沿。
 - **仓库已瘦身归档**：历史已结案实验 agent 与脚本统一归档至 [`archive/`](archive/README.md)，主线目录保持精简。
 
 ## 目录结构
@@ -40,7 +44,8 @@
 │   │   ├── belief_expectimax_v3.py      # V3 骨架（PPOAgent 基类）
 │   │   ├── ppo_agent.py / auto_hu_ppo_agent.py
 │   │   └── hybrid_nn_belief_agent.py / hybrid_nn_belief_nomeld_agent.py
-│   └── nn/                  # TileConvNet 与特征编码
+│   ├── nn/                  # 旧版 TileConvNet 与特征编码
+│   └── ml/                  # v2 机器学习/神经网络/搜索/RL 完整套件（路线 1/2/3 + 2-Ply/Belief-PIMC + 复式 PPO/ExIt）
 │
 ├── driver/                  # 对局引擎（engine.py）与多进程复式/池赛（tournament.py）
 ├── ui/                      # 零依赖本地 Web UI 对战台 + 实时开发调试模式（server.py / game_session.py / static/）
@@ -61,22 +66,27 @@
 ## 快速开始（Mac / Linux 零第三方依赖即可运行核心测试、Web 对战与评测）
 
 ```bash
-# 启动本地 Web UI 人机对战台（支持实时开发调试模式与上帝视角）
+# 启动本地 Web UI 人机对战台（零依赖规则对战；用含 torch/xgboost 的 python3.13 可额外对战 ML/RL/2-Ply）
 PYTHONPATH=. python3 ui/server.py --port 8765
 # 然后浏览器打开 http://127.0.0.1:8765
 
 # 运行全部核心单元测试（含 23 项 v2 规则测试与 UI 端到端测试，自动编译 _fast_core.so）
 PYTHONPATH=. python3 run_tests.py
 
-# v2 规则 4 人公平池评测（按零和均分排名）
-RULES="jinbei_v2" SEATS="v2dp,v2greedy,eval2plusv2,eval2v2" \
+# v2 规则 4 人公平池评测（支持 c2ply / r3rl / r1xgb / r1nn / r2nn / v2dp / v2greedy / eval2plusv2 / eval2v2）
+RULES="jinbei_v2" SEATS="c2ply,v2dp,r3rl,r1xgb" \
     PYTHONPATH=. python3 scripts/rl/benchmark_pool.py 400 8
 
 # v2 规则 Duplicate 复式评测（输出精确零和净分差；可切换 jinbei_v2_riichi_lite / datong_108）
 PYTHONPATH=. python3 scripts/rl/benchmark_duplicate.py \
-    --rules jinbei_v2 --a v2dp --b eval2v2 \
-    --opponents eval2v2,eval2plusv2,v2dp \
+    --rules jinbei_v2 --a c2ply --b v2dp \
+    --opponents v2dp,v2greedy,eval2plusv2 \
     --n-seeds 1000 --workers 8
+
+# 复现路线 3 复式 Self-Play PPO + 2-Ply 搜索蒸馏（Apple M3 CPU 仅需几分钟）
+PYTHONPATH=. /opt/homebrew/bin/python3.13 algo/ml/rl_selfplay.py \
+    --mode exiter --teacher c_2ply --init-ckpt output/ml_v2/models/route3/e2e_aux.pt \
+    --out-ckpt output/ml_v2/models/route3/e2e_exiter.pt --iters 3 --pairs-per-iter 400 --workers 8
 
 # 录制与复盘一局（支持 --rules）
 PYTHONPATH=. python3 scripts/record_game.py --rules jinbei_v2 --agents v2dp v2greedy eval2plusv2 eval2v2 -s 42 -o output/replay_v2.json
@@ -86,6 +96,7 @@ PYTHONPATH=. python3 scripts/replay_gui.py output/replay_v2.json
 ## 必读文档
 
 - [`docs/rules-v2.md`](docs/rules-v2.md)：晋北麻将 v2 规则规范与可扩展多规则架构
+- [`docs/reports/ml-routes-v2.md`](docs/reports/ml-routes-v2.md)：`jinbei_v2` 机器学习/神经网络三路线 + 多步搜索 + 复式 Self-Play RL 实验报告
 - [`docs/handoff.md`](docs/handoff.md)：项目最新状态、New Baselines 评测结果与演进路线
 - [`docs/eval-protocol.md`](docs/eval-protocol.md)：Duplicate 复式评测协议与晋升门限
 - [`docs/README.md`](docs/README.md)：全部历史实验报告索引

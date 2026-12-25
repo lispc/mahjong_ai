@@ -26,6 +26,11 @@
 >     - **`jinbei_v2_riichi_lite`（自选报听 ×2）**：`V2ScoreDP` vs `Eval2V2` **+1.689 [+1.518, +1.859]**；vs `Eval2PlusV2` **+0.455 [+0.303, +0.607]**。
 >     - **`datong_108`（108 张无字）**：`V2ScoreDP` vs `Eval2V2` **+0.867 [+0.774, +0.960]**；vs `Eval2PlusV2` **+0.301 [+0.223, +0.379]**；vs `V2Greedy` **+0.091 [+0.035, +0.148]**。
 >     - **4 人池 2000 局（`jinbei_v2`）**：`V2ScoreDP` **+0.484/局**（win 27.5%, di 11.6%）> `V2Greedy` **+0.346/局** > `Eval2PlusV2` **−0.029/局** > `Eval2V2` **−0.801/局**（win 18.1%, di 25.4%）。
+>   - **✨ 2026-12-25 ML/NN 三路线 + 多步搜索 + 复式 Self-Play RL 突破（[`algo/ml/`](../algo/ml/__init__.py)，详报见 [`docs/reports/ml-routes-v2.md`](reports/ml-routes-v2.md)）**：
+>     - **当前 `jinbei_v2` 最强配置 = `c2ply`（`V2TwoPlySearchAgent(mode='c_2ply', blend_2ply=0.35)`，4.1 ms/步）**：精确活跃摸牌 2-Ply Expectimax + 暗杠/补杠期权，独立样本外 5,200 pairs vs `V2ScoreDP` 达到 **`+0.034 [+0.002, +0.065] ***`**（胜率 `+0.6% ~ +0.8%` 且点炮持平）。
+>     - **最强纯神经网络 = `r3rl`（`SuitIsolatedTileNet` 196k 参数 `output/ml_v2/models/route3/e2e_rl_v2.pt`，1.15 ms/步，出牌零 C 核心 DP）**：花色隔离 ResNet + Cross-Tile Attention + 6× 花色对称增强 + 4 上帝视角辅助头，经 6 轮复式配对 Self-Play PPO + 3 轮 `c_2ply` 搜索蒸馏 Expert Iteration + 6 轮对 `V2ScoreDP` PPO v2（Apple M3 CPU 总计 ~7.5 分钟）后，在 4,000 pairs 全新种子上相对监督起点严格单调提升 **`+0.050 [+0.003, +0.097] ***`**（点炮 `14.5% → 13.6%`），以纯前向推理追平 `V2ScoreDP`（`-0.014 [-0.074, +0.046]`，领先原始 `eval2` > `+1.00/局`）。
+>     - **路线 1（Neuro-Symbolic XGB/GRU）& 路线 2（反事实配对重排）**：`r1xgb`（`+0.010`，点炮 −1.4%）/`r1nn`（`+0.008`）/`r2nn`（`-0.001`，胜率微升）与 `V2ScoreDP` 处于同一实力前沿；Oracle 上界探针证实全知即时读牌天花板为 `+0.415/局`。
+>     - **Web UI 对战与调试台**：[`ui/server.py`](../ui/server.py) 已上线，支持全部规则、开发调试模式、上帝视角，以及 `c2ply` / `r3e2e` / `r1xgb` / `r1nn` / `r2nn` 在线对战。
 >   - 详细规范见 [`docs/rules-v2.md`](rules-v2.md)；旧实验代码已归档至 `archive/`。
 
 <details><summary>2026-07-19 规则断代重锚存档（旧 Baseline 时代）</summary>
