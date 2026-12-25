@@ -31,7 +31,8 @@
 >     - **最强真·全动作 100% 纯神经网络 = `farl`（`SuitIsolatedFullActionNet` 750k 参数 `output/ml_v2/models/full_action/fa_rl_best.pt`，1.9 ms/步，打牌/暗杠/补杠/碰/点杠/报听全程零 C 核心 DP）**：在 Apple M3 `mps` GPU 上 15 分钟完成预训练 + 18 轮全动作 4 头联合复式 Self-Play PPO（相对预训练 **`+0.080 [+0.038, +0.121] ***`**），8,000 pairs 双块复验与 `V2ScoreDP` 统计平局（`-0.010 [-0.052, +0.032]`，领先旧 `eval2` **`+1.01/局`**）；同架构已移植至 `jaxenv/model_flax.py`（`--arch suit_isolated`）。
 >     - **轻量出牌纯 NN = `r3rl`（`SuitIsolatedTileNet` 196k 参数 `e2e_rl_v2.pt`，1.15 ms/步）**：经复式 PPO + `c_2ply` ExIt 相对起点提升 **`+0.050 [+0.003, +0.097] ***`**，追平 `V2ScoreDP`（`-0.014`）。
 >     - **路线 1（Neuro-Symbolic XGB/GRU）& 路线 2（反事实配对重排）**：`r1xgb`（`+0.010`，点炮 −1.4%）/`r1nn`（`+0.008`）/`r2nn`（`-0.001`，胜率微升）与 `V2ScoreDP` 处于同一实力前沿；Oracle 上界探针证实全知即时读牌天花板为 `+0.415/局`。
->     - **Web UI 对战与调试台**：[`ui/server.py`](../ui/server.py) 已上线，支持全部规则、开发调试模式、上帝视角，以及 `c2ply` / `r3e2e` / `r1xgb` / `r1nn` / `r2nn` 在线对战。
+>     - **Web UI 对战与调试台**：[`ui/server.py`](../ui/server.py) 已上线，支持全部规则、开发调试模式、上帝视角，以及 `c2ply` / `farl` / `r3e2e` / `r1xgb` / `r1nn` / `r2nn` 在线对战。
+>     - **阶段结案与下一步建议（2026-12-25）**：`jinbei_v2` 规则下（必报听、无吃、3 番型），规则（`V2-2Ply` / `V2ScoreDP`）与纯全动作神经网络（`farl`）均已逼近该规则的理论上限（全知作弊读牌上限仅 `+0.415/局`，全动作 PPO 11–18 轮已横盘），**不建议在 `jinbei_v2` + M3 本机继续堆 RL**。下一步高性价比方向：① 切到 **`jinbei_v2_riichi_lite`**（默听博弈）或扩展吃牌/顺位制规则再跑全动作 RL（或上 4×3090 将 `jaxenv/` 升级至 v2 规则配合 `SuitIsolatedTileNetFlax`）；② 升级 Web UI 增加「多 AI 同屏分歧对比 + 多局计分 + 局后失误复盘」。
 >   - 详细规范见 [`docs/rules-v2.md`](rules-v2.md)；旧实验代码已归档至 `archive/`。
 
 <details><summary>2026-07-19 规则断代重锚存档（旧 Baseline 时代）</summary>
